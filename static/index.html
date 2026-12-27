@@ -1,0 +1,58 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>LUMORA AI</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;600&family=Fraunces:wght@500&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script><script src="https://cdn.jsdelivr.net/npm/dompurify@3.1.6/dist/purify.min.js"></script>
+<style>
+:root{--navy:#344B63;--brown:#8C7969;--blue:#BFD7EA;--pale:#DCEAF5;--beige:#F4EBDD;--ivory:#FFFDF8}
+*{box-sizing:border-box}body{margin:0;font:15px/1.6 "DM Sans",sans-serif;color:var(--navy);background:#FAF7F0;display:flex;min-height:100vh}
+h1,h2,h3{font-family:Fraunces,serif;font-weight:500;line-height:1.25}
+nav{width:220px;background:var(--pale);padding:24px 16px;display:flex;flex-direction:column;gap:6px}
+main{flex:1;padding:32px;max-width:940px;margin:auto;min-width:0}
+button,select,input,textarea{font:inherit;color:inherit;border:1px solid var(--blue);border-radius:12px;padding:9px 14px;background:var(--ivory)}
+button{cursor:pointer;transition:.25s}button:hover{transform:translateY(-2px);box-shadow:0 6px 16px #344b6322}
+nav button{border:0;background:none;text-align:left}nav button:hover{background:var(--ivory)}
+.primary{background:var(--navy);color:var(--ivory)}
+.card{background:var(--ivory);border:1px solid var(--beige);border-radius:22px;padding:22px;margin:14px 0;box-shadow:0 8px 28px #8c796914}
+textarea{width:100%;min-height:90px}.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px}.grid .card{margin:0}
+.view{animation:in .45s ease}@keyframes in{from{opacity:0;transform:translateY(8px)}}
+.Working{background:var(--pale);animation:pulse 1.6s infinite}@keyframes pulse{50%{box-shadow:0 0 0 7px #bfd7ea88}}
+.Completed{background:var(--beige)}.Failed{border-color:#a5524a}
+.bar{height:6px;border-radius:6px;background:var(--blue);overflow:hidden}.Working .bar:after{content:"";display:block;width:40%;height:100%;background:var(--navy);animation:slide 1.2s infinite}
+@keyframes slide{from{margin-left:-40%}to{margin-left:100%}}.Completed .bar{background:var(--brown)}
+article{overflow-wrap:anywhere}small{color:var(--brown)}
+@media(max-width:700px){body{display:block}nav{width:auto;flex-direction:row;flex-wrap:wrap;padding:10px}main{padding:16px}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+@media print{nav,.row{display:none}body{background:#fff}.card{box-shadow:none;border:0}.view{animation:none}}
+</style></head><body>
+<nav><h2>LUMORA AI</h2><button onclick="home()">New research</button><button onclick="list()">Research history</button><button onclick="list(true)">Saved briefs</button><button onclick="settings()">Settings</button></nav>
+<main id="m"></main>
+<script>
+const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+let stream,doc;
+const prefs=()=>JSON.parse(localStorage.lumora||'{"provider":"groq","model":"llama-3.3-70b-versatile"}');
+function show(h){stream?.close();$('#m').innerHTML='<div class="view">'+h+'</div>'}
+async function api(u,o){const r=await fetch('/api/'+u,o),d=await r.json();if(!r.ok){alert(typeof d.detail=='string'?d.detail:'Check your topic (4 to 500 characters) and model');throw d}return d}
+const opts=a=>a.map(([v,t,s])=>`<option value="${v}" ${s?'selected':''}>${t}</option>`).join('');
+function home(){show(`<h1>Good ${new Date().getHours()<12?'morning':new Date().getHours()<17?'afternoon':'evening'}! Ready to discover something new?</h1>
+<small>Explore. Analyze. Understand. ${new Date().toDateString()}</small>
+<div class="card"><h2>What would you like to explore today?</h2><textarea id="t" aria-label="Research topic" placeholder="Research a company, industry, technology, market trend or news topic..."></textarea>
+<div class="row"><select id="c">${opts(['General','Company','Industry','Technology','Market','News'].map(x=>[x,x]))}</select>
+<select id="d">${opts([['quick','Quick'],['standard','Standard',1],['deep','Deep Dive']])}</select>
+<select id="r">${opts([['day','24 hours'],['week','7 days'],['month','30 days',1],['year','1 year'],['all','All time']])}</select>
+<button class="primary" onclick="go()">Start researching ✨</button></div></div>
+<div class="row">${['Analyze the AI market in 2026.',"Research Tesla's latest business strategy.",'Explore emerging cybersecurity trends.',"Analyze India's startup ecosystem.",'Research the future of autonomous agents.'].map(p=>`<button onclick="$('#t').value=this.textContent">${esc(p)}</button>`).join('')}</div>`)}
+async function go(){const d=await api('research/start',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({topic:$('#t').value.trim(),category:$('#c').value,depth:$('#d').value,time_range:$('#r').value,...prefs()})});watch(d.id)}
+const roles={orchestrator:'Project manager',researcher:'Web researcher',analyst:'Strategic analyst',writer:'Brief writer'};
+function watch(id){show('<h1>Your research team is at work</h1><div class="grid" id="g"></div><p id="e" role="status"></p>');
+stream=new EventSource(`/api/research/${id}/events`);stream.onmessage=e=>{const j=JSON.parse(e.data);
+if(j.status=='completed')return open_(id);
+$('#g').innerHTML=Object.entries(roles).map(([k,r])=>{const a=j.agents[k]||{status:'Waiting',note:''};return`<div class="card ${a.status}"><h3>${k[0].toUpperCase()+k.slice(1)}</h3><small>${r}</small><p><b>${a.status}</b><br>${esc(a.note)}</p><div class="bar"></div></div>`}).join('');
+if(j.status=='failed'){stream.close();$('#e').textContent=j.error}}}
+async function open_(id){doc=await api(`research/${id}/report`);show(`<div class="row"><button onclick="print()">Download PDF</button><button onclick="md()">Export Markdown</button><button onclick="navigator.clipboard.writeText(doc.report).then(()=>this.textContent='Copied')">Copy report</button><button onclick="save()">${doc.saved?'Unsave':'Save'} brief</button><button onclick="home()">New research</button></div><article class="card">${DOMPurify.sanitize(marked.parse(doc.report),{FORBID_TAGS:['img','style','form']})}</article>`)}
+function md(){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([doc.report],{type:'text/markdown'}));a.download='lumora-brief.md';a.click()}
+async function save(){await api(`research/${doc.id}/save`,{method:'POST'});open_(doc.id)}
+async function list(saved){const d=(await api('research/history')).filter(j=>!saved||j.saved);show(`<h1>${saved?'Saved briefs':'Research history'}</h1><div class="grid">${d.map(j=>`<div class="card"><h3>${esc(j.topic)}</h3><small>${new Date(j.created).toLocaleDateString()}, ${esc(j.category)}, ${j.status}</small><p>${j.status=='completed'?esc(j.summary)+'…':''}</p><div class="row"><button onclick="${j.status=='completed'?'open_':'watch'}('${j.id}')">Open</button><button onclick="del('${j.id}',${!!saved})">Delete</button></div></div>`).join('')||'<p>Nothing here yet. Start a new research.</p>'}</div>`)}
+async function del(id,s){if(confirm('Delete this research?')){await api('research/'+id,{method:'DELETE'});list(s)}}
+async function settings(){const p=prefs(),h=await api('health');show(`<h1>Settings</h1><div class="card"><div class="row"><select id="p">${opts(['groq','openai'].map(x=>[x,x,x==p.provider]))}</select><input id="mo" aria-label="Model" value="${esc(p.model)}"><button class="primary" onclick="localStorage.lumora=JSON.stringify({provider:$('#p').value,model:$('#mo').value.trim()});this.textContent='Saved'">Save settings</button></div><p>Enter a model your provider currently offers. Keys found in .env: ${['tavily','groq','openai'].filter(k=>h[k]).join(', ')||'none'}</p></div>`)}
+home();
+</script></body></html>

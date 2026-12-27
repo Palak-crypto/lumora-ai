@@ -1,0 +1,7 @@
+fastapi
+uvicorn[standard]
+crewai[litellm]
+tavily-python
+python-dotenv
+markdown
+fpdf2

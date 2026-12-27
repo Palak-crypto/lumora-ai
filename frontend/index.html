@@ -1,0 +1,45 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>LUMORA AI</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;600&family=Fraunces:wght@500&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box}body{margin:0;display:flex;min-height:100vh;background:#FAF7F0;color:#344B63;font:16px/1.65 'DM Sans',sans-serif}
+nav{width:220px;background:#DCEAF5;padding:28px 18px;flex:none}h1,h2,h3,nav b{font-family:Fraunces,serif;font-weight:500}
+nav button{display:block;width:100%;text-align:left;background:none}main{flex:1;max-width:860px;margin:auto;padding:32px;min-width:0}
+.card{background:#FFFDF8;border:1px solid #F4EBDD;border-radius:20px;padding:22px;margin:14px 0;box-shadow:0 6px 20px #8c796914;overflow-wrap:anywhere}
+button,select,input,textarea{font:inherit;color:inherit;border:1px solid #BFD7EA;border-radius:12px;padding:8px 14px;margin:4px 0;background:#FFFDF8}
+button{cursor:pointer;background:#EAF3F8}button.go{background:#344B63;color:#FFFDF8}textarea{width:100%;min-height:90px}
+.working{background:#EAF3F8}.completed{background:#F4EBDD}.failed{border-color:#a4514a}small,a{color:#75645a}
+@media(max-width:650px){body{display:block}nav{width:auto;padding:12px}nav button{display:inline-block;width:auto}main{padding:16px}}
+</style></head><body>
+<nav><h2>LUMORA AI</h2><small>Explore. Analyze. Understand.</small>
+<button onclick="home()">New research</button><button onclick="list()">Research history</button><button onclick="list(true)">Saved briefs</button></nav>
+<main id="m"></main>
+<script>
+const $=id=>document.getElementById(id), m=$('m');
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+let es;
+async function api(u,o){const r=await fetch('/api/'+u,o),d=await r.json();if(!r.ok)throw Error(typeof d.detail=='string'?d.detail:'Check your topic (5+ characters) and model name');return d}
+const opts=a=>a.map(([v,t])=>`<option value="${v}">${t}</option>`).join('');
+function home(){es?.close();m.innerHTML=`<h1>Good ${new Date().getHours()<12?'morning':'day'}! Ready to discover something new?</h1><p>${new Date().toDateString()}</p>
+<div class="card"><h2>What would you like to explore today?</h2>
+<textarea id="query" placeholder="Research a company, industry, technology, market trend or news topic..."></textarea>
+<select id="category">${opts(['General','Company','Industry','Technology','Market','News'].map(x=>[x,x]))}</select>
+<select id="depth">${opts([['standard','Standard'],['quick','Quick'],['deep','Deep dive']])}</select>
+<select id="time_range">${opts([['month','30 days'],['day','24 hours'],['week','7 days'],['year','1 year'],['all','All time']])}</select>
+<select id="provider" onchange="$('model').value=this.value=='groq'?'openai/gpt-oss-120b':'gpt-4.1-mini'">${opts([['groq','Groq'],['openai','OpenAI']])}</select>
+<input id="model" value="openai/gpt-oss-120b" aria-label="Model">
+<button class="go" onclick="start()">Start researching ✨</button><p id="err" role="alert"></p></div>
+${['Analyze the AI market in 2026.',"Research Tesla's latest business strategy.",'Explore emerging cybersecurity trends.',"Analyze India's startup ecosystem.",'Research the future of autonomous agents.'].map(p=>`<button onclick="$('query').value=this.textContent">${esc(p)}</button> `).join('')}`}
+async function start(){const b={};for(const k of ['query','category','depth','time_range','provider','model'])b[k]=$(k).value.trim();
+try{const d=await api('research/start',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});watch(d.id)}catch(e){$('err').textContent=e.message}}
+function watch(id){es?.close();const draw=d=>m.innerHTML='<h1>Your research team</h1>'+['orchestrator','researcher','analyst','writer'].map(a=>{const e=d.events.filter(x=>x.agent==a).pop()||{status:'waiting',message:''};return `<div class="card ${e.status}"><h3>${a[0].toUpperCase()+a.slice(1)}: ${e.status}</h3>${esc(e.message)}${e.status=='working'?'<br><progress></progress>':''}</div>`}).join('');
+draw({events:[]});es=new EventSource(`/api/research/${id}/stream`);es.onmessage=x=>{const d=JSON.parse(x.data);draw(d);if(d.status!='running'){es.close();if(d.status=='completed')show(id)}}}
+function md(t){return esc(t).replace(/\[([^\[\]]+)\]\((https?:[^\s]+)\)/g,'<a href="$2" target="_blank" rel="noopener">$1</a>').replace(/^(#{1,3}) (.*)$/gm,(_,h,x)=>`<h${h.length}>${x}</h${h.length}>`).replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/^[-*] (.*)$/gm,'• $1').replace(/\n/g,'<br>')}
+let current;
+async function show(id){es?.close();current=await api(`research/${id}/report`);const u=`/api/research/${id}/export/`;
+m.innerHTML=`<a href="${u}pdf">Download PDF</a> · <a href="${u}md">Export Markdown</a> <button onclick="navigator.clipboard.writeText(current.report)">Copy report</button> <button id="sv" onclick="save('${id}')">${current.saved?'Unsave':'Save'} brief</button><article class="card">${md(current.report)}</article>`}
+async function save(id){$('sv').textContent=(await api(`research/${id}/save`,{method:'POST'})).saved?'Unsave brief':'Save brief'}
+async function list(saved){es?.close();const r=(await api('research/history')).filter(x=>!saved||x.saved);
+m.innerHTML=`<h1>${saved?'Saved briefs':'Research history'}</h1>`+(r.map(x=>`<div class="card"><h3>${esc(x.query)}</h3><small>${esc(x.created.replace('T',' '))}, ${esc(x.category)}, ${x.status}</small><p>${esc(x.status=='completed'?x.summary:'')}</p><button onclick="${x.status=='completed'?'show':'watch'}('${x.id}')">Open</button> <button onclick="del('${x.id}',${!!saved})">Delete</button></div>`).join('')||'<p>Nothing here yet. Start a new research.</p>')}
+async function del(id,s){if(confirm('Delete this research?')){await api('research/'+id,{method:'DELETE'});list(s)}}
+home()
+</script></body></html>
